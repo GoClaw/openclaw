@@ -2,7 +2,6 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { Minipass } from "minipass";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { observeBackupTarEntryProgress, writeArchiveStreamToFile } from "./backup-create-stream.js";
@@ -11,6 +10,26 @@ const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 type ReportBackupProgress = Parameters<
   Parameters<typeof writeArchiveStreamToFile>[0]["createArchiveStream"]
 >[0];
+
+// A tar entry body that yields 16-byte chunks, waiting `delayMs` before each later chunk.
+async function* slowBody(chunks: number, delayMs: number): AsyncGenerator<Uint8Array> {
+  for (let index = 0; index < chunks; index += 1) {
+    if (index > 0) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, delayMs);
+      });
+    }
+    yield new Uint8Array(16);
+  }
+}
+
+async function drain(body: AsyncIterable<Uint8Array>): Promise<number> {
+  let bytes = 0;
+  for await (const chunk of body) {
+    bytes += chunk.byteLength;
+  }
+  return bytes;
+}
 
 describe("writeArchiveStreamToFile", () => {
   it("removes the exclusive partial archive when its initial descriptor stat fails", async () => {
@@ -133,7 +152,7 @@ describe("writeArchiveStreamToFile", () => {
       const tempDir = tempDirs.make("openclaw-backup-stream-entry-progress-");
       const archivePath = path.join(tempDir, "complete.tar.gz");
       const archiveStream = new PassThrough();
-      const entry = new Minipass();
+      const entry = { body: slowBody(7, 50_000) };
       let reportProgress: ReportBackupProgress | undefined;
       const writePromise = writeArchiveStreamToFile({
         archivePath,
@@ -145,13 +164,10 @@ describe("writeArchiveStreamToFile", () => {
       observeBackupTarEntryProgress(entry, (bytes) => {
         reportProgress?.({ phase: "raw", entryPath: "/source/large.pack", bytes });
       });
-      entry.on("data", () => {});
+      const drained = drain(entry.body);
 
-      for (let elapsed = 0; elapsed < 360_000; elapsed += 60_000) {
-        await vi.advanceTimersByTimeAsync(60_000);
-        entry.write(Buffer.alloc(16));
-      }
-      entry.end();
+      await vi.advanceTimersByTimeAsync(360_000);
+      await drained;
       archiveStream.end("archive after one large entry");
 
       await expect(writePromise).resolves.toMatchObject({ archivePath });
@@ -161,24 +177,16 @@ describe("writeArchiveStreamToFile", () => {
     }
   });
 
-  it("keeps non-current tar entries paused until the archive consumer attaches", async () => {
-    const firstEntry = new Minipass();
-    const secondEntry = new Minipass();
+  it("reports the raw bytes of buffered and streamed tar entry bodies", async () => {
+    const buffered = { body: new TextEncoder().encode("first entry") };
+    const streamed = { body: slowBody(2, 0) };
     const reportProgress = vi.fn();
-    observeBackupTarEntryProgress(firstEntry, reportProgress);
-    observeBackupTarEntryProgress(secondEntry, reportProgress);
+    observeBackupTarEntryProgress(buffered, reportProgress);
+    observeBackupTarEntryProgress(streamed, reportProgress);
 
-    firstEntry.end("first entry");
-    secondEntry.end("second entry");
-    const firstChunks: Buffer[] = [];
-    const secondChunks: Buffer[] = [];
-    firstEntry.on("data", (chunk) => firstChunks.push(chunk));
-    secondEntry.on("data", (chunk) => secondChunks.push(chunk));
-
-    await Promise.all([firstEntry.promise(), secondEntry.promise()]);
-    expect(Buffer.concat(firstChunks).toString()).toBe("first entry");
-    expect(Buffer.concat(secondChunks).toString()).toBe("second entry");
-    expect(reportProgress).toHaveBeenCalledTimes(2);
+    expect(reportProgress).toHaveBeenCalledWith(11);
+    await expect(drain(streamed.body)).resolves.toBe(32);
+    expect(reportProgress.mock.calls).toEqual([[11], [16], [16]]);
   });
 
   it("cleans a partial archive when one entry stops producing raw bytes", async () => {
@@ -187,7 +195,7 @@ describe("writeArchiveStreamToFile", () => {
       const tempDir = tempDirs.make("openclaw-backup-stream-entry-timeout-");
       const archivePath = path.join(tempDir, "partial.tar.gz");
       const archiveStream = new PassThrough();
-      const entry = new Minipass();
+      const entry = { body: slowBody(2, 600_000) };
       let reportProgress: ReportBackupProgress | undefined;
       const writePromise = writeArchiveStreamToFile({
         archivePath,
@@ -199,8 +207,8 @@ describe("writeArchiveStreamToFile", () => {
       observeBackupTarEntryProgress(entry, (bytes) => {
         reportProgress?.({ phase: "raw", entryPath: "/source/stalled.pack", bytes });
       });
-      entry.on("data", () => {});
-      entry.write(Buffer.alloc(16));
+      void drain(entry.body).catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
       archiveStream.write("partial archive");
 
       const rejection = expect(writePromise).rejects.toThrow(

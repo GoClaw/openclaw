@@ -35,10 +35,7 @@ import {
   createBackupSqliteSnapshotPlan,
 } from "./backup-sqlite-snapshot.js";
 import { writeTarArchiveWithRetry } from "./backup-tar-retry.js";
-import {
-  createBackupLinkCache,
-  createBackupVolatileStatCache,
-} from "./backup-volatile-stat-cache.js";
+import { createBackupTarFs } from "./backup-volatile-stat-cache.js";
 import { isErrno } from "./errors.js";
 import { writeJson } from "./json-files.js";
 import {
@@ -324,7 +321,9 @@ function remapArchiveEntryPath(params: {
   return buildBackupArchivePath(params.archiveRoot, normalizedEntry);
 }
 
-function isBackupTarFilterFile(entry: import("node:fs").Stats | import("tar").ReadEntry): boolean {
+function isBackupTarFilterFile(
+  entry: import("tar").CreateStats | import("tar").ReadEntry,
+): boolean {
   return "isFile" in entry ? entry.isFile() : entry.type === "File";
 }
 
@@ -460,7 +459,7 @@ export async function createBackupArchive(
     let archiveSymlinkViolation: Error | undefined;
     const tarFilter = (
       entryPath: string,
-      entryStat: import("node:fs").Stats | import("tar").ReadEntry,
+      entryStat: import("tar").CreateStats | import("tar").ReadEntry,
     ): boolean => {
       // The manifest is staged in a tmp dir outside any state directory and
       // is always safe to include.
@@ -530,8 +529,7 @@ export async function createBackupArchive(
                 gzip: true,
                 portable: true,
                 preservePaths: true,
-                linkCache: createBackupLinkCache(),
-                statCache: createBackupVolatileStatCache(plan.inventory.isVolatile),
+                fs: createBackupTarFs(plan.inventory.isVolatile),
                 filter: (entryPath, entryStat) => {
                   reportProgress({ phase: "traversal", entryPath });
                   return tarFilter(entryPath, entryStat);
@@ -539,7 +537,7 @@ export async function createBackupArchive(
                 onWriteEntry: (entry) => {
                   const sourceEntryPath = entry.path;
                   reportProgress({ phase: "entry", entryPath: sourceEntryPath });
-                  if (entry.type === "File" && (entry.stat?.size ?? 0) > 0) {
+                  if (entry.type === "File" && entry.size > 0) {
                     observeBackupTarEntryProgress(entry, (bytes) => {
                       reportProgress({ phase: "raw", entryPath: sourceEntryPath, bytes });
                     });

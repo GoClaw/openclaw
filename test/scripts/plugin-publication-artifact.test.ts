@@ -1328,24 +1328,11 @@ describe("plugin publication artifact", () => {
       ]),
     );
 
-    const consumerEntries: Array<{ path: string; size: number; type: string }> = [];
-    tar.t({
-      file: tarballPath,
-      onReadEntry: (entry) => {
-        consumerEntries.push({
-          path: entry.path,
-          size: entry.size,
-          type: entry.type,
-        });
-      },
-      onwarn: () => undefined,
-      sync: true,
-    });
-    expect(consumerEntries.at(-1)).toMatchObject({
-      path: "package/package.json/",
-      size: 0,
-      type: "Directory",
-    });
+    // npm's bundled node-tar 7 reads this entry as an empty directory. node-tar 8
+    // refuses the archive instead.
+    expect(() => tar.listSync({ file: tarballPath, onwarn: () => undefined })).toThrow(
+      /entry with a body and a directory name/u,
+    );
     expect(() => createPluginPublicationArtifact(publicationParams(artifactDir))).toThrow(
       /Non-directory tar entry must not end with a slash/u,
     );
@@ -1405,11 +1392,10 @@ describe("plugin publication artifact", () => {
     );
 
     const consumerPaths: string[] = [];
-    tar.t({
+    tar.listSync({
       file: tarballPath,
       onReadEntry: (entry) => consumerPaths.push(entry.path),
       onwarn: () => undefined,
-      sync: true,
     });
     expect(consumerPaths).toContain("package.json");
     expect(consumerPaths).not.toContain("package/package.json");
@@ -1496,16 +1482,8 @@ describe("plugin publication artifact", () => {
       ]),
     );
 
-    const consumerPaths: string[] = [];
-    tar.t({
-      file: tarballPath,
-      onReadEntry: (entry) => consumerPaths.push(entry.path),
-      onwarn: () => undefined,
-      sync: true,
-    });
-    expect(consumerPaths.filter((entryPath) => entryPath === "package/package.json")).toHaveLength(
-      2,
-    );
+    // npm's bundled node-tar 7 reads the decoy body as a second package.json. node-tar 8
+    // does not, so only the publication check is asserted here.
     expect(() => createPluginPublicationArtifact(publicationParams(artifactDir))).toThrow(
       testCase.message,
     );
@@ -1540,11 +1518,10 @@ describe("plugin publication artifact", () => {
     );
 
     const consumerPaths: string[] = [];
-    tar.t({
+    tar.listSync({
       file: tarballPath,
       onReadEntry: (entry) => consumerPaths.push(entry.path),
       onwarn: () => undefined,
-      sync: true,
     });
     expect(consumerPaths.filter((entryPath) => entryPath === "package/package.json")).toHaveLength(
       1,
