@@ -28,7 +28,6 @@ async function listArchiveLeafEntries(archivePath: string): Promise<string[]> {
   const entries: string[] = [];
   await tar.t({
     file: archivePath,
-    gzip: true,
     onReadEntry: (entry) => {
       if (entry.type !== "Directory") {
         entries.push(entry.path.replace(/\/+$/u, ""));
@@ -566,6 +565,59 @@ describe("backupRestoreCommand", () => {
       );
     },
   );
+
+  it.each([
+    { label: "a chained symlink", writeThroughLink: false },
+    { label: "a file written through a chained symlink", writeThroughLink: true },
+  ])("refuses $label that climbs out of the restore target", async ({ writeThroughLink }) => {
+    await withOpenClawTestState(
+      {
+        layout: "state-only",
+        prefix: "openclaw-backup-restore-chained-symlink-",
+        scenario: "minimal",
+      },
+      async (state) => {
+        const archivePath = state.path("chained-symlink.tar.gz");
+        const targetPath = state.path("restore-target");
+        const archiveRoot = "2026-08-12T00-00-00.000Z-openclaw-backup";
+        const payloadPath = buildBackupArchivePath(archiveRoot, "/tmp/openclaw.json");
+        const assetRoot = path.posix.dirname(payloadPath);
+        // Read lexically, `escape` stays in the asset directory. On disk each
+        // `loop/` resolves to the asset directory itself, so the five `..` climb from
+        // <target>/<root>/payload/posix/tmp to the directory that holds the target.
+        await writeArchive({
+          archivePath,
+          archiveRoot,
+          payloadPath,
+          manifest: `${JSON.stringify({
+            schemaVersion: 1,
+            createdAt: "2026-08-12T00:00:00.000Z",
+            archiveRoot,
+            assets: [{ kind: "config", sourcePath: "/tmp", archivePath: assetRoot }],
+          })}\n`,
+          extraEntries: [
+            encodeTarEntry({ path: `${assetRoot}/loop`, type: "SymbolicLink", linkpath: "." }),
+            encodeTarEntry({
+              path: `${assetRoot}/escape`,
+              type: "SymbolicLink",
+              linkpath: "loop/loop/loop/loop/loop/../../../../..",
+            }),
+            ...(writeThroughLink
+              ? [encodeTarEntry({ path: `${assetRoot}/escape/escape.txt`, contents: "escaped\n" })]
+              : []),
+          ],
+        });
+
+        await expect(
+          backupRestoreCommand(createRuntime(), { archive: archivePath, target: targetPath }),
+        ).rejects.toThrow(/incomplete target was cleaned/iu);
+        await expect(
+          fs.lstat(path.join(path.dirname(targetPath), "escape.txt")),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+        await expect(fs.lstat(targetPath)).rejects.toMatchObject({ code: "ENOENT" });
+      },
+    );
+  });
 
   it("cleans an incomplete fresh target when extraction fails", async () => {
     await withOpenClawTestState(

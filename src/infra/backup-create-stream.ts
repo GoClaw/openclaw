@@ -1,7 +1,8 @@
 import fsSync, { createWriteStream, type Stats } from "node:fs";
 import fs from "node:fs/promises";
-import { Transform } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { WriteEntry } from "tar";
 import { sameFileIdentity } from "./fs-safe-advanced.js";
 
 const BACKUP_ARCHIVE_IDLE_TIMEOUT_MS = 5 * 60_000;
@@ -10,11 +11,7 @@ type DestroyableArchiveStream = (NodeJS.ReadableStream | AsyncIterable<Uint8Arra
   destroy(error?: Error): unknown;
 };
 
-type BackupTarEntryProgressStream = {
-  flowing: boolean;
-  on(event: "data", listener: (chunk: Buffer | string) => void): unknown;
-  pause(): unknown;
-};
+type BackupTarEntryBody = Pick<WriteEntry, "body">;
 
 type BackupArchiveProgress = {
   bytes?: number;
@@ -32,18 +29,25 @@ export type PreparedBackupArchive = BackupArchiveCleanupReceipt & {
 };
 
 export function observeBackupTarEntryProgress(
-  entry: BackupTarEntryProgressStream,
+  entry: BackupTarEntryBody,
   reportProgress: (bytes: number) => void,
 ): void {
-  const wasFlowing = entry.flowing;
-  entry.on("data", (chunk) => {
-    reportProgress(typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length);
-  });
-  if (!wasFlowing) {
-    // node-tar calls onWriteEntry before emitting the header. Adding a Minipass
-    // data listener starts flow, so pause until Pack attaches its own consumer.
-    entry.pause();
+  const { body } = entry;
+  if (body instanceof Uint8Array) {
+    // node-tar has already read a small file into memory.
+    reportProgress(body.byteLength);
+    return;
   }
+  if (!body || !(Symbol.asyncIterator in body)) {
+    return;
+  }
+  // node-tar streams a large file from its handle only as the archive is read.
+  entry.body = (async function* () {
+    for await (const chunk of body) {
+      reportProgress(chunk.byteLength);
+      yield chunk;
+    }
+  })();
 }
 
 // OpenClaw's one-user trust model treats hostile same-UID pathname rewrites as
@@ -71,7 +75,7 @@ export async function writeArchiveStreamToFile(params: {
   archivePath: string;
   createArchiveStream: (
     reportProgress: (progress?: BackupArchiveProgress) => void,
-  ) => DestroyableArchiveStream;
+  ) => DestroyableArchiveStream | ReadableStream<Uint8Array>;
   idleTimeoutMs?: number;
   onPartialArchive?: (receipt: BackupArchiveCleanupReceipt) => void;
 }): Promise<PreparedBackupArchive> {
@@ -142,7 +146,9 @@ export async function writeArchiveStreamToFile(params: {
     }
   });
   try {
-    archiveStream = params.createArchiveStream(reportProgress);
+    const source = params.createArchiveStream(reportProgress);
+    // node-tar returns a web stream; destroying the Node.js wrapper cancels it.
+    archiveStream = source instanceof ReadableStream ? Readable.from(source) : source;
     const pipelinePromise = pipeline(archiveStream, progress, archiveWriteStream, {
       signal: controller.signal,
     });

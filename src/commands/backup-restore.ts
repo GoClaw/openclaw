@@ -106,7 +106,6 @@ async function extractBackupArchive(
   let extractionError: Error | undefined;
   await tar.x({
     file: archivePath,
-    gzip: true,
     maxDecompressionRatio: BACKUP_MAX_DECOMPRESSION_RATIO,
     cwd: targetPath,
     // node-tar strict mode rejects on the first warning before queued writes drain.
@@ -114,7 +113,7 @@ async function extractBackupArchive(
     strict: false,
     preserveOwner: false,
     // node-tar calls this before its path checks and filesystem reservations.
-    onReadEntry: (entry) => {
+    onEntry: (entry) => {
       const target = hardlinkTargets.get(entry.path);
       if (target !== undefined) {
         entry.linkpath = target;

@@ -188,7 +188,8 @@ export async function buildClawProject(
         cwd: stagingRoot,
         file: temporaryArtifact,
         // Stabilize supported zlib output without disabling normal match compression.
-        gzip: { level: 9, portable: true, strategy: ZLIB_FILTERED_STRATEGY },
+        // `portable` below also clears the OS byte of the gzip header.
+        gzip: { level: 9, strategy: ZLIB_FILTERED_STRATEGY },
         mtime: new Date(0),
         portable: true,
         prefix: "package",
@@ -199,7 +200,7 @@ export async function buildClawProject(
     const archiveEntries: Array<{ path: string; type: string }> = [];
     await tar.t({
       file: temporaryArtifact,
-      onentry: (entry) => archiveEntries.push({ path: entry.path, type: entry.type }),
+      onEntry: (entry) => archiveEntries.push({ path: entry.path, type: entry.type }),
     });
     const expectedEntries = fileNames.map((path) => ({ path: `package/${path}`, type: "File" }));
     if (JSON.stringify(archiveEntries) !== JSON.stringify(expectedEntries)) {

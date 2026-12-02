@@ -80,14 +80,13 @@ async function listArchiveEntries(archivePath: string) {
   let invalidReason: string | undefined;
   await tar.t({
     file: archivePath,
-    gzip: true,
     maxDecompressionRatio: BACKUP_MAX_DECOMPRESSION_RATIO,
     onwarn: (code, message) => {
       if (code === "TAR_BAD_ARCHIVE" && invalidReason === undefined) {
         invalidReason = formatErrorMessage(message);
       }
     },
-    onReadEntry: (entry) => {
+    onEntry: (entry) => {
       entries.push({
         path: entry.path,
         ...(entry.linkpath ? { linkpath: entry.linkpath } : {}),
@@ -104,28 +103,26 @@ async function extractManifest(params: {
   manifestEntryPath: string;
 }): Promise<string> {
   const limitError = new Error(`Backup manifest exceeds ${MAX_MANIFEST_BYTES} byte limit.`);
-  let manifestContentPromise: Promise<Buffer | Error> | undefined;
+  let manifestContent: Uint8Array | Error | undefined;
   await tar.t({
     file: params.archivePath,
-    gzip: true,
     maxDecompressionRatio: BACKUP_MAX_DECOMPRESSION_RATIO,
     filter: (entryPath) => entryPath === params.manifestEntryPath,
-    onReadEntry: (entry) => {
-      manifestContentPromise =
+    onEntry: async (entry) => {
+      manifestContent =
         entry.size > MAX_MANIFEST_BYTES
-          ? Promise.resolve(limitError)
-          : entry.concat().catch((error: unknown) => toStringifiedError(error));
+          ? limitError
+          : await entry.bytes().catch((error: unknown) => toStringifiedError(error));
     },
   });
 
-  if (!manifestContentPromise) {
+  if (!manifestContent) {
     throw new Error(`Archive is missing manifest entry: ${params.manifestEntryPath}`);
   }
-  const content = await manifestContentPromise;
-  if (content instanceof Error) {
-    throw content;
+  if (manifestContent instanceof Error) {
+    throw manifestContent;
   }
-  return content.toString("utf8");
+  return Buffer.from(manifestContent).toString("utf8");
 }
 
 function formatResult(result: BackupVerifyResult): string {
@@ -483,7 +480,6 @@ async function verifySqliteSnapshots(params: {
     const sqliteEntriesByRawPath = new Map(sqliteEntries.map((entry) => [entry.raw, entry]));
     await tar.x({
       file: params.archivePath,
-      gzip: true,
       maxDecompressionRatio: BACKUP_MAX_DECOMPRESSION_RATIO,
       cwd: tempDir,
       strict: true,

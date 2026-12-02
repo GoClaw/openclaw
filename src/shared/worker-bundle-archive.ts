@@ -59,17 +59,15 @@ export async function readWorkerBundleArchiveManifest(
     headerSize: number;
     actualSize: number;
     type: string;
-    sha256?: string;
-    error?: Error;
+    sha256: string;
   }> = [];
   const paths = new Set<string>();
   let expandedBytes = 0;
   await tar.list({
     file: tarballPath,
     strict: true,
-    maxDepth: MAX_ARCHIVE_DEPTH,
     maxDecompressionRatio: MAX_DECOMPRESSION_RATIO,
-    onReadEntry(entry) {
+    async onEntry(entry) {
       const entryPath = requireArchivePath(entry.path);
       if (paths.has(entryPath)) {
         throw new Error(`Duplicate worker bundle archive path: ${entryPath}`);
@@ -86,36 +84,27 @@ export async function readWorkerBundleArchiveManifest(
         throw new Error("Worker bundle archive exceeds its expanded byte limit");
       }
       const hash = createHash("sha256");
-      const item = {
+      let actualSize = 0;
+      for await (const chunk of entry.body) {
+        actualSize += chunk.byteLength;
+        hash.update(chunk);
+      }
+      pending.push({
         path: entryPath,
         mode: entry.mode,
         headerSize: entry.size,
-        actualSize: 0,
+        actualSize,
         type: entry.type,
-      } as (typeof pending)[number];
-      pending.push(item);
-      entry.on("data", (chunk: Buffer) => {
-        item.actualSize += chunk.byteLength;
-        hash.update(chunk);
-      });
-      entry.on("end", () => {
-        item.sha256 = hash.digest("hex");
-      });
-      entry.on("error", (error) => {
-        item.error = error instanceof Error ? error : new Error(String(error));
+        sha256: hash.digest("hex"),
       });
     },
   });
   return pending
     .map((entry): WorkerBundleHashEntry => {
-      if (entry.error) {
-        throw entry.error;
-      }
       if (
         entry.type !== "File" ||
         entry.mode === undefined ||
-        entry.actualSize !== entry.headerSize ||
-        entry.sha256 === undefined
+        entry.actualSize !== entry.headerSize
       ) {
         throw new Error(`Invalid worker bundle tar entry: ${entry.path}`);
       }

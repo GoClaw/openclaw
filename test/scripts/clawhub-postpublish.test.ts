@@ -63,9 +63,8 @@ function fixture(parentOnMain = false) {
   );
   writeFileSync(join(packageDir, "openclaw.plugin.json"), JSON.stringify({ id: "example" }));
   const tarballPath = join(artifactDir, "example.tgz");
-  tar.create(
+  tar.createSync(
     {
-      sync: true,
       cwd: directory,
       file: tarballPath,
       gzip: true,

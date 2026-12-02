@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as tar from "tar";
@@ -11,6 +12,26 @@ import {
 import { workerWorkspaceRsyncReceiverEntryPath } from "./workspace-sync-helpers.js";
 
 type WorkerBundleArtifact = Extract<WorkerInstallationArtifact, { install: "bundle" }>;
+
+const runCommandMock = vi.hoisted(() => vi.fn());
+vi.mock("../../process/exec.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../process/exec.js")>()),
+  runCommandWithTimeout: runCommandMock,
+}));
+
+// Serves `npm view` and `npm pack` for one published tarball.
+function mockNpmRegistry(tarballPath: string, integrity: string): void {
+  const identity = { name: "openclaw", version: "1.2.3" };
+  runCommandMock.mockImplementation(async (argv: string[]) => {
+    if (argv[1] === "view") {
+      return { code: 0, stdout: JSON.stringify({ ...identity, "dist.integrity": integrity }) };
+    }
+    const destination = argv.at(argv.indexOf("--pack-destination") + 1) ?? "";
+    const filename = path.basename(tarballPath);
+    await fs.copyFile(tarballPath, path.join(destination, filename));
+    return { code: 0, stdout: JSON.stringify([{ ...identity, integrity, filename }]) };
+  });
+}
 
 async function writeFixture(
   packageRoot: string,
@@ -368,6 +389,41 @@ describe("worker npm installation artifact", () => {
         protocolFeatures: ["admission"],
         packageSpec: "openclaw@1.2.3",
       });
+    });
+  });
+
+  it.each([
+    { label: "matches", workerSource: "export const worker = true;\n", matches: true },
+    { label: "differs", workerSource: "export const worker = false;\n", matches: false },
+  ])("extracts the published tarball and checks that it $label", async (params) => {
+    await withTestDir({ prefix: "openclaw-worker-npm-proof-" }, async (root) => {
+      const packageRoot = path.join(root, "gateway");
+      await writeFixture(packageRoot);
+      const bundle = await createWorkerBundleProducer({
+        packageRoot,
+        cacheDir: path.join(root, "cache"),
+        openclawVersion: "1.2.3",
+      }).prepare();
+      const publishedRoot = path.join(root, "published");
+      await writeFixture(path.join(publishedRoot, "package"), params.workerSource);
+      const tarballPath = path.join(root, "openclaw-1.2.3.tgz");
+      await tar.c({ cwd: publishedRoot, file: tarballPath, gzip: true }, ["package"]);
+      const integrity = `sha512-${createHash("sha512")
+        .update(await fs.readFile(tarballPath))
+        .digest("base64")}`;
+      mockNpmRegistry(tarballPath, integrity);
+
+      const resolved = resolveWorkerNpmInstallationArtifact({
+        bundle,
+        packageRoot,
+        isPackageInstall: async () => true,
+      });
+
+      if (params.matches) {
+        await expect(resolved).resolves.toMatchObject({ packageIntegrity: integrity });
+      } else {
+        await expect(resolved).rejects.toThrow("does not match the prepared worker bundle");
+      }
     });
   });
 
