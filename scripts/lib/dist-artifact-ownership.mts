@@ -58,8 +58,10 @@ export async function withDistArtifactOwnership<T>(rootDir: string, run: () => P
   try {
     lock = await acquireFileLock(ownerPath, {
       lockPath: ownerPath,
-      // Bounded-root fs-safe locks retain their file on process exit. Only the
-      // explicit release after our child joins may remove this owner record.
+      // fs-safe >= 0.8.0 releases Root-backed locks on natural exit unless told
+      // otherwise. Only the explicit release after our child joins may remove
+      // this owner record.
+      retainOnExit: true,
       lockRoot: await openLockRoot(directory),
       payload: () => ({ pid: process.pid, startedAt: new Date().toISOString() }),
       timeoutMs: Number.POSITIVE_INFINITY,

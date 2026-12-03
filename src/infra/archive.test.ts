@@ -71,6 +71,36 @@ async function expectPathMissing(filePath: string) {
   await expectRejectedCode(fs.stat(filePath), "ENOENT");
 }
 
+function encodeTarEntry(params: {
+  path: string;
+  contents?: string;
+  type?: "File" | "Link" | "SymbolicLink";
+  linkpath?: string;
+}): Buffer {
+  const body = Buffer.from(params.contents ?? "", "utf8");
+  const type = params.type ?? "File";
+  const header = new tar.Header({
+    path: params.path,
+    type,
+    size: type === "File" ? body.length : 0,
+    mode: 0o600,
+    uid: 0,
+    gid: 0,
+    mtime: new Date(0),
+    ...(params.linkpath ? { linkpath: params.linkpath } : {}),
+  });
+  const headerBlock = Buffer.alloc(512);
+  header.encode(headerBlock);
+  if (type !== "File") {
+    return headerBlock;
+  }
+  return Buffer.concat([headerBlock, body, Buffer.alloc((512 - (body.length % 512)) % 512)]);
+}
+
+async function writeRawTar(archivePath: string, entries: Buffer[]) {
+  await fs.writeFile(archivePath, Buffer.concat([...entries, Buffer.alloc(1024)]));
+}
+
 async function expectExtractedSizeBudgetExceeded(params: {
   archivePath: string;
   destDir: string;
@@ -280,10 +310,11 @@ describe("archive utils", () => {
           lstatSpy.mockRestore();
         }
 
-        // The raced alias points at attacker-supplied archive bytes. Cleanup unlinks the owned
-        // destination; truncating the inode would instead mutate a path outside that boundary.
+        // fs-safe >= 0.8.0 rejects without unlinking or truncating the now-shared published
+        // inode, so the outside alias keeps the archive bytes and nothing else is touched.
         await expect(fs.readFile(outsideAlias, "utf8")).resolves.toBe("owned");
-        await expectPathMissing(extractedPath);
+        await expect(fs.readFile(extractedPath, "utf8")).resolves.toBe("owned");
+        expect((await fs.stat(extractedPath)).nlink).toBe(2);
       });
     },
   );
@@ -302,7 +333,7 @@ describe("archive utils", () => {
           destDir: extractDir,
           timeoutMs: ARCHIVE_EXTRACT_TIMEOUT_MS,
         }),
-      ).rejects.toThrow(/escapes destination/i);
+      ).rejects.toThrow(/escapes destination|archive-entry-path-invalid/i);
     });
   });
 
@@ -394,6 +425,64 @@ describe("archive utils", () => {
     });
   });
 
+  it.each([
+    { label: "a chained symlink", writeThroughLink: false },
+    { label: "a file written through a chained symlink", writeThroughLink: true },
+  ])("rejects tar archives with $label that climbs out", async ({ writeThroughLink }) => {
+    await withArchiveCase("tar", async ({ workDir, archivePath, extractDir }) => {
+      // Lexically `escape` stays inside; on disk each `loop/` is the package dir itself.
+      await writeRawTar(archivePath, [
+        encodeTarEntry({ path: "package/keep.txt", contents: "ok" }),
+        encodeTarEntry({ path: "package/loop", type: "SymbolicLink", linkpath: "." }),
+        encodeTarEntry({
+          path: "package/escape",
+          type: "SymbolicLink",
+          linkpath: "loop/loop/loop/../../..",
+        }),
+        ...(writeThroughLink
+          ? [encodeTarEntry({ path: "package/escape/escape.txt", contents: "escaped" })]
+          : []),
+      ]);
+
+      await expectRejectedCode(
+        extractArchive({
+          archivePath,
+          destDir: extractDir,
+          timeoutMs: ARCHIVE_EXTRACT_TIMEOUT_MS,
+        }),
+        "entry-link",
+      );
+
+      await expectPathMissing(path.join(workDir, "escape.txt"));
+      await expectPathMissing(path.join(extractDir, "package"));
+    });
+  });
+
+  it.each([
+    { label: "outside the destination", linkpath: "../outside.txt" },
+    { label: "inside the archive", linkpath: "package/keep.txt" },
+  ])("rejects tar hardlink entries that point $label", async ({ linkpath }) => {
+    await withArchiveCase("tar", async ({ workDir, archivePath, extractDir }) => {
+      await fs.writeFile(path.join(workDir, "outside.txt"), "secret");
+      await writeRawTar(archivePath, [
+        encodeTarEntry({ path: "package/keep.txt", contents: "ok" }),
+        encodeTarEntry({ path: "package/alias.txt", type: "Link", linkpath }),
+      ]);
+
+      await expectRejectedCode(
+        extractArchive({
+          archivePath,
+          destDir: extractDir,
+          timeoutMs: ARCHIVE_EXTRACT_TIMEOUT_MS,
+        }),
+        "entry-link",
+      );
+
+      await expect(fs.readFile(path.join(workDir, "outside.txt"), "utf8")).resolves.toBe("secret");
+      await expectPathMissing(path.join(extractDir, "package"));
+    });
+  });
+
   it("rejects tar entries with absolute extraction paths", async () => {
     await withArchiveCase("tar", async ({ workDir, archivePath, extractDir }) => {
       const inputDir = path.join(workDir, "input");
@@ -408,7 +497,7 @@ describe("archive utils", () => {
           destDir: extractDir,
           timeoutMs: ARCHIVE_EXTRACT_TIMEOUT_MS,
         }),
-      ).rejects.toThrow(/absolute|drive path|escapes destination/i);
+      ).rejects.toThrow(/absolute|drive path|escapes destination|archive-entry-path-invalid/i);
     });
   });
 });
