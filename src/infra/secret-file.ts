@@ -1,15 +1,19 @@
 // Exposes private secret file helpers with fs-safe defaults.
 import "./fs-safe-defaults.js";
+import path from "node:path";
 import { FsSafeError, type FsSafeErrorCode } from "@openclaw/fs-safe";
 import {
+  createSecretFileAtomic as createSecretFileAtomicImpl,
+  PRIVATE_SECRET_DIR_MODE,
   readSecretFileSync as readSecretFileSyncImpl,
   tryReadSecretFileSync as tryReadSecretFileSyncImpl,
   type SecretFileReadOptions as FsSafeSecretFileReadOptions,
+  writeSecretFileAtomic as writeSecretFileAtomicImpl,
 } from "@openclaw/fs-safe/secret";
 import { resolveUserPath } from "../utils.js";
+import { tightenPrivateDirChain } from "./private-dir-mode.js";
 
 export {
-  createSecretFileAtomic,
   DEFAULT_SECRET_FILE_MAX_BYTES,
   PRIVATE_SECRET_DIR_MODE,
   PRIVATE_SECRET_FILE_MODE,
@@ -17,7 +21,29 @@ export {
   readSecretFileSync,
   type SecretFileReadOptions,
 } from "@openclaw/fs-safe/secret";
-export { writeSecretFileAtomic as writePrivateSecretFileAtomic } from "@openclaw/fs-safe/secret"; // Sanctioned domain alias.
+
+// GoClaw port: fs-safe 0.8 no longer repairs existing directory modes; OpenClaw
+// keeps its documented behavior of tightening its own secret directories before
+// writing. fs-safe still fails closed (insecure-permissions) if a mode stays wrong.
+type SecretFileWriteParams = Parameters<typeof writeSecretFileAtomicImpl>[0];
+
+function tightenSecretDirectoryModes(params: SecretFileWriteParams): Promise<void> {
+  return tightenPrivateDirChain(
+    params.rootDir,
+    path.dirname(params.filePath),
+    params.dirMode ?? PRIVATE_SECRET_DIR_MODE,
+  );
+}
+
+export async function writePrivateSecretFileAtomic(params: SecretFileWriteParams): Promise<void> {
+  await tightenSecretDirectoryModes(params);
+  await writeSecretFileAtomicImpl(params);
+}
+
+export async function createSecretFileAtomic(params: SecretFileWriteParams): Promise<void> {
+  await tightenSecretDirectoryModes(params);
+  await createSecretFileAtomicImpl(params);
+}
 
 export type SecretFileReadResult =
   | {

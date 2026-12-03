@@ -1,9 +1,11 @@
 // Covers private secret file read/write behavior.
 import * as fsPromises from "node:fs/promises";
 import path from "node:path";
+import { writeSecretFileAtomic as fsSafeWriteSecretFileAtomic } from "@openclaw/fs-safe/secret";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTrackedTempDirs } from "../test-utils/tracked-temp-dirs.js";
 import {
+  createSecretFileAtomic,
   DEFAULT_SECRET_FILE_MAX_BYTES,
   PRIVATE_SECRET_DIR_MODE,
   PRIVATE_SECRET_FILE_MODE,
@@ -265,6 +267,47 @@ describe("writePrivateSecretFileAtomic", () => {
       expect(dirStat.mode & 0o777).toBe(PRIVATE_SECRET_DIR_MODE);
     }
   });
+
+  // GoClaw port: fs-safe 0.8 no longer repairs directory modes. A 0755 secret
+  // directory must end at 0700 before the secret exists, and fs-safe on its own
+  // must fail closed instead of writing into it.
+  it.runIf(process.platform !== "win32").each([
+    { label: "writePrivateSecretFileAtomic", write: writePrivateSecretFileAtomic },
+    { label: "createSecretFileAtomic", write: createSecretFileAtomic },
+  ])("$label tightens 0755 secret directories to 0700 before writing", async ({ write }) => {
+    const dir = await createTempDir();
+    const nestedDir = path.join(dir, "nested");
+    await fsPromises.mkdir(nestedDir);
+    await fsPromises.chmod(dir, 0o755);
+    await fsPromises.chmod(nestedDir, 0o755);
+    const file = path.join(nestedDir, "auth.json");
+
+    await write({ rootDir: dir, filePath: file, content: '{"ok":true}\n' });
+
+    expect((await fsPromises.stat(dir)).mode & 0o7777).toBe(0o700);
+    expect((await fsPromises.stat(nestedDir)).mode & 0o7777).toBe(0o700);
+    expect((await fsPromises.stat(file)).mode & 0o777).toBe(PRIVATE_SECRET_FILE_MODE);
+    expect(readSecretFileSync(file, "Gateway password")).toBe('{"ok":true}');
+  });
+
+  it.runIf(process.platform !== "win32")(
+    "fails closed without writing when a 0755 secret directory is not tightened",
+    async () => {
+      const dir = await createTempDir();
+      const nestedDir = path.join(dir, "nested");
+      await fsPromises.mkdir(nestedDir);
+      await fsPromises.chmod(dir, 0o700);
+      await fsPromises.chmod(nestedDir, 0o755);
+      const file = path.join(nestedDir, "auth.json");
+
+      await expect(
+        fsSafeWriteSecretFileAtomic({ rootDir: dir, filePath: file, content: "secret\n" }),
+      ).rejects.toMatchObject({ code: "insecure-permissions" });
+
+      expect((await fsPromises.stat(nestedDir)).mode & 0o7777).toBe(0o755);
+      expect(await fsPromises.readdir(nestedDir)).toEqual([]);
+    },
+  );
 
   it("rejects a parent directory symlink before it can escape the private root", async () => {
     const dir = await createTempDir();
