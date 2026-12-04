@@ -34,6 +34,7 @@ import {
   listChannelPairingRequests,
   readChannelAllowFromStore,
   readChannelAllowFromStoreSync,
+  rejectChannelPairingCode,
   removeChannelAllowFromStoreEntry,
   resolveChannelPairingRequestId,
   upsertChannelPairingRequest,
@@ -330,6 +331,41 @@ describe("pairing store", () => {
     ).resolves.toMatchObject({ id: "shared-sender" });
     await expect(readChannelAllowFromStore("telegram", env, "beta")).resolves.toEqual([]);
     await expect(listChannelPairingRequests("telegram", env)).resolves.toEqual([]);
+  });
+
+  it("rejects a request by code without granting allowFrom (GoClaw port)", async () => {
+    const { env } = createTestEnv();
+    const alpha = await upsertChannelPairingRequest({
+      channel: "telegram",
+      accountId: "alpha",
+      id: "sender-a",
+      env,
+    });
+    await upsertChannelPairingRequest({
+      channel: "telegram",
+      accountId: "beta",
+      id: "sender-b",
+      env,
+    });
+
+    await expect(
+      rejectChannelPairingCode({ channel: "telegram", accountId: "beta", code: alpha.code, env }),
+    ).resolves.toBeNull();
+    await expect(
+      rejectChannelPairingCode({ channel: "telegram", accountId: "alpha", code: "", env }),
+    ).resolves.toBeNull();
+    await expect(
+      rejectChannelPairingCode({
+        channel: "telegram",
+        accountId: "alpha",
+        code: alpha.code.toLowerCase(),
+        env,
+      }),
+    ).resolves.toMatchObject({ id: "sender-a" });
+
+    await expect(readChannelAllowFromStore("telegram", env, "alpha")).resolves.toEqual([]);
+    await expect(listChannelPairingRequests("telegram", env, "alpha")).resolves.toEqual([]);
+    expect(await listChannelPairingRequests("telegram", env, "beta")).toHaveLength(1);
   });
 
   it("regenerates colliding codes and reports exhaustion without leaking codes", async () => {
