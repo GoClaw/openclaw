@@ -230,6 +230,8 @@ async function createWaSocketInternal(
     getMessage?: (key: WAMessageKey) => Promise<proto.IMessage | undefined>;
     cachedGroupMetadata?: (jid: string) => Promise<GroupMetadata | undefined>;
     waWebSocketUrl?: string | URL;
+    // GoClaw fork: see createWaSocket.
+    browser?: [string, string, string];
   } & WhatsAppSocketTimingOptions,
   receiveMode: "normal" | "directory",
 ): Promise<ReturnType<typeof makeWASocket>> {
