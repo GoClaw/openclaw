@@ -9,7 +9,7 @@
 
 ## 1. Qué es
 
-- **Fork de [OpenClaw](https://github.com/openclaw/openclaw)**: el asistente de IA personal *local-first*. Un
+- **Fork de [OpenClaw](https://github.com/openclaw/openclaw)**: el asistente de IA personal _local-first_. Un
   **Gateway** con plano de control WebSocket (puerto 18789) conecta un agente con canales de mensajería
   (WhatsApp vía Baileys, Telegram, Slack, Discord, Signal, Teams, Matrix…), apps (macOS/iOS/Android/Linux),
   navegador, cron, skills y memoria.
@@ -35,23 +35,23 @@
 
 ## 2. Mapa del repo
 
-| Ruta | Qué hay |
-|---|---|
-| `src/gateway/` | Gateway: `server-methods/*.ts` (handlers RPC), `methods/core-descriptors.ts` (nombre, scope y política de escritura de cada método), `server/ws-connection/` (auth) |
-| `packages/gateway-protocol/` | Esquemas del protocolo (TypeBox) que comparten servidor y clientes |
-| `src/channels`, `src/routing`, `src/pairing` | Lógica común de canales, ruteo, allowlists y emparejamiento |
-| `extensions/*` | Plugins: canales (`whatsapp`, `telegram`, `discord`…), `browser`, `memory-core`, proveedores… |
-| `src/web/` | Utilidades web y medios de WhatsApp (el canal vive en `extensions/whatsapp/`) |
-| `src/agents`, `src/memory*`, `src/cron`, `src/cli`, `src/commands`, `src/infra`, `src/plugin-sdk` | Agente, memoria, cron, CLI, SDK de plugins |
-| `ui/` · `apps/` · `packages/` | Control UI (Vite) · apps nativas · paquetes `@openclaw/*` del workspace |
-| `skills/` · `.agents/skills/` | Skills del agente · skills de mantenimiento de upstream |
-| `docs/` · `test/` · `qa/` | Docs Mintlify (docs.openclaw.ai) · configs de Vitest (`test/vitest/`) y helpers · QA |
-| `Dockerfile`, `docker-compose.yml`, `scripts/container-entrypoint.sh` | Imagen y arranque en contenedor |
-| `.github/workflows/` | ~100 workflows de upstream (ver §4) |
+| Ruta                                                                                              | Qué hay                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/gateway/`                                                                                    | Gateway: `server-methods/*.ts` (handlers RPC), `methods/core-descriptors.ts` (nombre, scope y política de escritura de cada método), `server/ws-connection/` (auth) |
+| `packages/gateway-protocol/`                                                                      | Esquemas del protocolo (TypeBox) que comparten servidor y clientes                                                                                                  |
+| `src/channels`, `src/routing`, `src/pairing`                                                      | Lógica común de canales, ruteo, allowlists y emparejamiento                                                                                                         |
+| `extensions/*`                                                                                    | Plugins: canales (`whatsapp`, `telegram`, `discord`…), `browser`, `memory-core`, proveedores…                                                                       |
+| `src/web/`                                                                                        | Utilidades web y medios de WhatsApp (el canal vive en `extensions/whatsapp/`)                                                                                       |
+| `src/agents`, `src/memory*`, `src/cron`, `src/cli`, `src/commands`, `src/infra`, `src/plugin-sdk` | Agente, memoria, cron, CLI, SDK de plugins                                                                                                                          |
+| `ui/` · `apps/` · `packages/`                                                                     | Control UI (Vite) · apps nativas · paquetes `@openclaw/*` del workspace                                                                                             |
+| `skills/` · `.agents/skills/`                                                                     | Skills del agente · skills de mantenimiento de upstream                                                                                                             |
+| `docs/` · `test/` · `qa/`                                                                         | Docs Mintlify (docs.openclaw.ai) · configs de Vitest (`test/vitest/`) y helpers · QA                                                                                |
+| `Dockerfile`, `docker-compose.yml`, `scripts/container-entrypoint.sh`                             | Imagen y arranque en contenedor                                                                                                                                     |
+| `.github/workflows/`                                                                              | ~100 workflows de upstream (ver §4)                                                                                                                                 |
 
 ## 3. Cómo correrlo y probarlo
 
-- Node `>=22.22.3 <23`, `>=24.15 <25` o `>=25.9`; **pnpm 12.1** (`packageManager`).
+- Node `>=22.22.3 <23`, `>=24.15 <25` o `>=25.9`; **pnpm 12.10** (`packageManager`).
 - Instalar: `pnpm install` (un worktree nuevo no tiene `node_modules`). Si sale `Cannot find module` justo después
   de un merge, son `node_modules` viejos: reinstala.
 - Typecheck: `pnpm tsgo` (= `tsgo:core`; hay más carriles: `tsgo:extensions`, `tsgo:all`…). Nunca `tsc --noEmit`.
