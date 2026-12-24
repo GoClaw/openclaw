@@ -291,7 +291,9 @@ export const sessionDeleteHandlers: GatewayRequestHandlers = {
             };
             if (purge) {
               removeLegacySessionTranscriptFiles({
-                sessionIds: [postCleanupEntry?.sessionId],
+                agentId: target.agentId,
+                sessionId: postCleanupEntry?.sessionId,
+                sessionKeys: [key, target.canonicalKey, ...target.storeKeys],
                 storePath,
               });
             }

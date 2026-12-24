@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import { afterEach, expect, test } from "vitest";
-import { loadSessionEntry } from "../config/sessions/session-accessor.js";
+import { loadSessionEntry, replaceSessionEntrySync } from "../config/sessions/session-accessor.js";
 import { replaceTranscriptEvents } from "../config/sessions/session-accessor.sqlite-transcript-write.js";
 import { closeOpenClawAgentDatabasesForTest } from "../state/openclaw-agent-db.js";
 import { closeOpenClawStateDatabaseForTest } from "../state/openclaw-state-db.js";
@@ -81,6 +81,30 @@ test("the main session can only be deleted by purging it", async () => {
   const purged = await directSessionReq("sessions.delete", { key: "agent:main:main", purge: true });
   expect(purged).toMatchObject({ ok: true, payload: { purged: true } });
   expect(filesContaining(root, "purgemark-main")).toEqual([]);
+});
+
+test("purge erases the pre-SQLite files of ids the session had before a rollover", async () => {
+  const sessionKey = "agent:main:webchat-rollover";
+  const { storePath } = await seed(sessionKey, "sess-before-rollover", "purgemark-rollover");
+  const importDir = path.join(
+    path.dirname(path.dirname(storePath)),
+    "session-sqlite-import-archive",
+  );
+  fs.mkdirSync(importDir, { recursive: true });
+  const old = path.join(
+    importDir,
+    "agent_main_webchat-rollover.sess-before-rollover.jsonl.imported-1",
+  );
+  fs.writeFileSync(old, "purgemark-rollover");
+  // A reset keeps the id; the daily or idle rollover gives the same key a new one.
+  replaceSessionEntrySync({ sessionKey, storePath }, sessionStoreEntry("sess-after-rollover"));
+  expect(loadSessionEntry({ sessionKey, storePath })?.sessionId).toBe("sess-after-rollover");
+
+  const purged = await directSessionReq("sessions.delete", { key: sessionKey, purge: true });
+
+  expect(purged).toMatchObject({ ok: true, payload: { deleted: true, purged: true } });
+  expect(fs.existsSync(old)).toBe(false);
+  fs.rmSync(importDir, { recursive: true });
 });
 
 test("purge erases the pre-SQLite files of that session and no other", async () => {

@@ -19,15 +19,31 @@ import {
 
 /**
  * Removes the pre-SQLite JSONL files of these sessions: the ones still beside the store
- * and the originals that the import kept in session-sqlite-import-archive. Runs before
- * the entry is deleted, because afterwards nothing links those files to the session.
+ * and the originals that the import kept in session-sqlite-import-archive. Also covers the
+ * ids the session had before a rollover. Runs before the entry is deleted, because
+ * afterwards nothing links those files to the session.
  */
 export function removeLegacySessionTranscriptFiles(params: {
-  sessionIds: readonly (string | undefined)[];
+  agentId?: string;
+  sessionId: string | undefined;
+  sessionKeys: readonly string[];
   storePath: string;
 }): void {
+  const scope = resolveSqliteStoreScope(params.storePath, { agentId: params.agentId });
+  const database = openOpenClawAgentDatabase(toDatabaseOptions(scope));
+  const db = getSessionKysely(database.db);
+  const sessionKeys = [...new Set(params.sessionKeys)];
+  const known = [
+    params.sessionId,
+    ...(["session_windows", "session_transcript_archives"] as const).flatMap((table) =>
+      executeSqliteQuerySync(
+        database.db,
+        db.selectFrom(table).select("session_id").where("session_key", "in", sessionKeys),
+      ).rows.map((row) => row.session_id),
+    ),
+  ];
   // Short or odd ids could match the files of another session.
-  const ids = params.sessionIds.filter((id): id is string => /^[\w-]{8,}$/.test(id ?? ""));
+  const ids = [...new Set(known)].filter((id): id is string => /^[\w-]{8,}$/.test(id ?? ""));
   if (ids.length === 0) {
     return;
   }
