@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { formatCliCommand } from "../../cli/command-format.js";
+import { readAgentDeletionJournal } from "../../state/agent-deletion-journal.js";
 import { listOpenClawRegisteredAgentDatabases } from "../../state/openclaw-agent-db-registry.js";
 import {
   closeOpenClawAgentDatabaseByPath,
@@ -88,6 +89,11 @@ export async function runSessionStartupMigration(params: {
     const options = toDatabaseOptions(resolveSqliteReadScope({ ...target, env }));
     const databasePath = resolveOpenClawAgentSqlitePath(options);
     if (databases.has(databasePath) || !fs.existsSync(databasePath)) {
+      continue;
+    }
+    // GoClaw port: a deleted agent keeps its directory when its files are kept, but its
+    // database is fenced for good; opening it here would stop the whole gateway.
+    if (readAgentDeletionJournal(target.agentId, { env })) {
       continue;
     }
     databases.set(databasePath, options);
