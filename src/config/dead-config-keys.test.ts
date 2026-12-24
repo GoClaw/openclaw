@@ -231,6 +231,7 @@ describe("dead config keys", () => {
           },
         },
       },
+      "allowInsecurePath",
     ],
     [
       "exec provider symlink bypass",
@@ -245,14 +246,16 @@ describe("dead config keys", () => {
           },
         },
       },
+      "allowSymlinkCommand",
     ],
-  ] as const)("rejects retired secret provider %s", (_name, config) => {
+  ] as const)("rejects retired secret provider %s", (_name, config, key) => {
     const result = validateConfigObjectRaw(config, { validateBundledChannels: true });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues).toContainEqual({
         path: "secrets.providers.legacy",
-        message: "Invalid input",
+        // zod >=4.6 reports the matching union branch instead of a bare "Invalid input".
+        message: `Unrecognized key: "${key}"`,
       });
     }
   });

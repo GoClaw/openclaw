@@ -209,6 +209,10 @@ function respondPairingFailure(respond: RespondFn, error: unknown): void {
   );
 }
 
+function readTextParam(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
 // GoClaw fork: resolve a channel id for pairing/allow-list management. The
 // plugin registry only knows channels that are configured/loaded, but the
 // GoClaw dashboard manages pairing stores before a channel is first
@@ -438,7 +442,7 @@ export const channelPairingHandlers: GatewayRequestHandlers = {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "invalid channel"));
       return;
     }
-    const code = String(params.code ?? "").trim();
+    const code = readTextParam(params.code);
     if (!code) {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "code is required"));
       return;
@@ -473,7 +477,7 @@ export const channelPairingHandlers: GatewayRequestHandlers = {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "invalid channel"));
       return;
     }
-    const entry = String(params.entry ?? "").trim();
+    const entry = readTextParam(params.entry);
     if (!entry) {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "entry is required"));
       return;
@@ -489,7 +493,7 @@ export const channelPairingHandlers: GatewayRequestHandlers = {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "invalid channel"));
       return;
     }
-    const entry = String(params.entry ?? "").trim();
+    const entry = readTextParam(params.entry);
     if (!entry) {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "entry is required"));
       return;

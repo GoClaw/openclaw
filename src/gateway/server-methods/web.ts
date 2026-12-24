@@ -211,7 +211,7 @@ export const webHandlers: GatewayRequestHandlers = {
       const { accountId, provider, run } = request;
       await context.stopChannel(provider.id, accountId);
       const result = await run({
-        phoneNumber: String(params.phoneNumber),
+        phoneNumber: params.phoneNumber,
         force: Boolean(params.force),
         timeoutMs: typeof params.timeoutMs === "number" ? params.timeoutMs : undefined,
         verbose: Boolean(params.verbose),

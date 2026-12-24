@@ -36,7 +36,10 @@ export const TUI_PTY_RECONNECT_FIXTURE = {
           }
           record("disconnect");
           this.onDisconnected?.(disconnectReason);
-          setTimeout(() => this.onConnected?.(), 50);
+          setTimeout(
+            () => this.onConnected?.(),
+            Number(process.env.OPENCLAW_TUI_PTY_RECONNECT_DELAY_MS ?? 50),
+          );
         }
   `,
   sendChat: `
