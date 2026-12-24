@@ -5,6 +5,7 @@ import path from "node:path";
 import JSZip from "jszip";
 import * as tar from "tar";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectExtractionStaysInside } from "../test-utils/archive-extraction-assertions.js";
 import { expectSingleNpmPackIgnoreScriptsCall } from "../test-utils/exec-assertions.js";
 import {
   expectInstallUsesIgnoreScripts,
@@ -298,14 +299,22 @@ describe("installHooksFromPath archives", () => {
       name: "tar",
       fileName: "traversal.tar",
       contents: tarTraversalBuffer,
-      expectedDetail: "escapes destination",
+      // GoClaw fork: fs-safe 0.8 names the reason; 0.7 said "escapes destination".
+      expectedDetail: "archive-entry-path-invalid",
     },
   ])("rejects $name archives with traversal entries", async (tc) => {
     const { result } = await installArchiveFixture({
       fileName: tc.fileName,
       contents: tc.contents,
     });
-    expectInstallFailureContains(result, ["failed to extract archive", tc.expectedDetail]);
+    expectInstallFailureContains(result, [
+      "failed to extract archive: ArchiveSecurityError",
+      tc.expectedDetail,
+    ]);
+
+    // The wording may change again; what matters is that nothing lands outside the destination.
+    const { archivePath } = writeArchiveFixture(tc);
+    await expectExtractionStaysInside(archivePath, makeTempDir());
   });
 
   it.each([

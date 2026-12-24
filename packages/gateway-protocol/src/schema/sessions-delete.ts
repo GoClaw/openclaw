@@ -20,6 +20,12 @@ export const SessionsDeleteParamsSchema = closedObject({
    * operator.admin.
    */
   archivedOnly: Type.Optional(Type.Boolean()),
+  /**
+   * GoClaw port: erase the conversation instead of archiving its transcript, including
+   * archives left by earlier deletions or resets of the same key. Also allowed on the
+   * main session, which starts empty on its next message.
+   */
+  purge: Type.Optional(Type.Boolean()),
 });
 
 export const WORKTREE_PRESERVATION_REASONS = [
@@ -49,6 +55,8 @@ export const SessionsDeleteResultSchema = closedObject({
   deleted: Type.Boolean(),
   archived: Type.Array(NonEmptyString),
   worktreePreserved: Type.Optional(PreservedSessionWorktreeSchema),
+  /** GoClaw port: true only when no transcript or archive of the session remains. */
+  purged: Type.Optional(Type.Boolean()),
 });
 
 export type SessionsDeleteParams = Static<typeof SessionsDeleteParamsSchema>;

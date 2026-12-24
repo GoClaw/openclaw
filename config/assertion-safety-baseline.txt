@@ -3040,7 +3040,6 @@ src/infra/backup-archive-publication.ts	6
 src/infra/backup-create-stream.ts	3
 src/infra/backup-create.ts	1
 src/infra/backup-tar-retry.ts	4
-src/infra/backup-volatile-stat-cache.ts	1
 src/infra/bonjour-discovery.ts	5
 src/infra/boundary-file-read.ts	1
 src/infra/channel-runtime-context.ts	1
@@ -3634,7 +3633,6 @@ src/shared/runtime-import.ts	1
 src/shared/safe-record.ts	2
 src/shared/store-writer-queue.ts	1
 src/shared/transcript-only-openclaw-assistant.ts	6
-src/shared/worker-bundle-archive.ts	1
 src/skills/lifecycle/clawhub-install-core.ts	2
 src/skills/lifecycle/clawhub-store.ts	12
 src/skills/lifecycle/install-download.ts	4

@@ -1,7 +1,7 @@
 import { estimateBase64DecodedBytes } from "@openclaw/media-core/base64";
 import { asFiniteNumber } from "@openclaw/normalization-core/number-coercion";
 import { asOptionalRecord as readRecord } from "@openclaw/normalization-core/record-coerce";
-import { parseInboundMediaUri, buildInboundMediaUriFromPath } from "../media/media-reference.js";
+import { buildInboundMediaUriFromPath } from "../media/media-reference.js";
 import {
   parseAssistantTextSignature,
   resolveAssistantMessagePhase,
@@ -23,6 +23,7 @@ import {
   takeAssistantManagedMediaUrlsForDisplay,
   truncateChatHistoryText,
 } from "./chat-display-projection.helpers.js";
+import { projectChatHistoryMediaReference } from "./chat-display-projection.media-reference.js";
 import {
   isSuppressedControlReplyText,
   stripSuppressedControlReplyToken,
@@ -38,29 +39,6 @@ const MEDIA_FACT_PRIVATE_FIELDS = [
   "workspaceDir",
   ...MEDIA_PRIVATE_FIELDS.filter((field) => field !== "path"),
 ] as const;
-
-function projectChatHistoryMediaReference(value: unknown): string | undefined {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-  const reference = value.trim();
-  if (/^\/(?:api\/chat\/media\/outgoing|media|__openclaw__)\//u.test(reference)) {
-    return reference.split(/[?#]/u, 1)[0];
-  }
-  try {
-    if (/^media:/iu.test(reference)) {
-      return parseInboundMediaUri(reference)?.normalizedSource;
-    }
-    const url = new URL(reference);
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      return undefined;
-    }
-    url.username = url.password = url.search = url.hash = "";
-    return url.toString();
-  } catch {
-    return undefined;
-  }
-}
 
 function projectChatHistoryMediaBlock(
   entry: Record<string, unknown>,

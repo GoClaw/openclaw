@@ -10448,6 +10448,7 @@ public struct SessionsDeleteParams: Codable, Sendable {
     public let expectedsessionupdatedat: Double?
     public let emitlifecyclehooks: Bool?
     public let archivedonly: Bool?
+    public let purge: Bool?
 
     public init(
         key: String,
@@ -10457,7 +10458,8 @@ public struct SessionsDeleteParams: Codable, Sendable {
         expectedlifecyclerevision: String? = nil,
         expectedsessionupdatedat: Double? = nil,
         emitlifecyclehooks: Bool? = nil,
-        archivedonly: Bool? = nil)
+        archivedonly: Bool? = nil,
+        purge: Bool? = nil)
     {
         self.key = key
         self.agentid = agentid
@@ -10467,6 +10469,7 @@ public struct SessionsDeleteParams: Codable, Sendable {
         self.expectedsessionupdatedat = expectedsessionupdatedat
         self.emitlifecyclehooks = emitlifecyclehooks
         self.archivedonly = archivedonly
+        self.purge = purge
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10478,6 +10481,7 @@ public struct SessionsDeleteParams: Codable, Sendable {
         case expectedsessionupdatedat = "expectedSessionUpdatedAt"
         case emitlifecyclehooks = "emitLifecycleHooks"
         case archivedonly = "archivedOnly"
+        case purge
     }
 }
 
@@ -10506,19 +10510,22 @@ public struct SessionsDeleteResult: Codable, Sendable {
     public let deleted: Bool
     public let archived: [String]
     public let worktreepreserved: PreservedSessionWorktree?
+    public let purged: Bool?
 
     public init(
         ok: Bool,
         key: String,
         deleted: Bool,
         archived: [String],
-        worktreepreserved: PreservedSessionWorktree? = nil)
+        worktreepreserved: PreservedSessionWorktree? = nil,
+        purged: Bool? = nil)
     {
         self.ok = ok
         self.key = key
         self.deleted = deleted
         self.archived = archived
         self.worktreepreserved = worktreepreserved
+        self.purged = purged
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10527,6 +10534,7 @@ public struct SessionsDeleteResult: Codable, Sendable {
         case deleted
         case archived
         case worktreepreserved = "worktreePreserved"
+        case purged
     }
 }
 
@@ -14446,6 +14454,36 @@ public struct WebLoginWaitParams: Codable, Sendable {
         case timeoutms = "timeoutMs"
         case accountid = "accountId"
         case currentqrdataurl = "currentQrDataUrl"
+    }
+}
+
+public struct WebLoginPairingCodeStartParams: Codable, Sendable {
+    public let phonenumber: String
+    public let force: Bool?
+    public let timeoutms: Int?
+    public let verbose: Bool?
+    public let accountid: String?
+
+    public init(
+        phonenumber: String,
+        force: Bool? = nil,
+        timeoutms: Int? = nil,
+        verbose: Bool? = nil,
+        accountid: String? = nil)
+    {
+        self.phonenumber = phonenumber
+        self.force = force
+        self.timeoutms = timeoutms
+        self.verbose = verbose
+        self.accountid = accountid
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case phonenumber = "phoneNumber"
+        case force
+        case timeoutms = "timeoutMs"
+        case verbose
+        case accountid = "accountId"
     }
 }
 
@@ -21627,6 +21665,7 @@ public struct ChatHistoryParams: Codable, Sendable {
     public let messageid: String?
     public let sessionid: String?
     public let maxchars: Int?
+    public let includemedia: Bool?
 
     public init(
         sessionkey: String,
@@ -21638,7 +21677,8 @@ public struct ChatHistoryParams: Codable, Sendable {
         inputrunids: [String]? = nil,
         messageid: String? = nil,
         sessionid: String? = nil,
-        maxchars: Int? = nil)
+        maxchars: Int? = nil,
+        includemedia: Bool? = nil)
     {
         self.sessionkey = sessionkey
         self.agentid = agentid
@@ -21650,6 +21690,7 @@ public struct ChatHistoryParams: Codable, Sendable {
         self.messageid = messageid
         self.sessionid = sessionid
         self.maxchars = maxchars
+        self.includemedia = includemedia
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -21663,6 +21704,7 @@ public struct ChatHistoryParams: Codable, Sendable {
         case messageid = "messageId"
         case sessionid = "sessionId"
         case maxchars = "maxChars"
+        case includemedia = "includeMedia"
     }
 }
 
