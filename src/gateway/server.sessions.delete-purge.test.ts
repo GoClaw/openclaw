@@ -5,7 +5,11 @@ import { zstdDecompressSync } from "node:zlib";
 import { afterEach, expect, test } from "vitest";
 import { loadSessionEntry, replaceSessionEntrySync } from "../config/sessions/session-accessor.js";
 import { replaceTranscriptEvents } from "../config/sessions/session-accessor.sqlite-transcript-write.js";
-import { closeOpenClawAgentDatabasesForTest } from "../state/openclaw-agent-db.js";
+import { resolveSqliteTargetFromSessionStorePath } from "../config/sessions/session-sqlite-target.js";
+import {
+  closeOpenClawAgentDatabasesForTest,
+  openOpenClawAgentDatabase,
+} from "../state/openclaw-agent-db.js";
 import { closeOpenClawStateDatabaseForTest } from "../state/openclaw-state-db.js";
 import { writeSessionStore } from "./test-helpers.js";
 import {
@@ -69,6 +73,20 @@ test("purge erases the archive left by an earlier deletion of the same key", asy
 
   expect(purged).toMatchObject({ ok: true, payload: { deleted: false, purged: true } });
   expect(filesContaining(root, "purgemark-two")).toEqual([]);
+});
+
+test("purge works on a database without the archive table", async () => {
+  const sessionKey = "agent:main:webchat-old-schema";
+  const { root, storePath } = await seed(sessionKey, "sess-old-schema", "purgemark-old");
+  const { path: databasePath } = resolveSqliteTargetFromSessionStorePath(storePath);
+  openOpenClawAgentDatabase({ agentId: "main", path: databasePath }).db.exec(
+    "DROP TABLE session_transcript_archives;",
+  );
+
+  const purged = await directSessionReq("sessions.delete", { key: sessionKey, purge: true });
+
+  expect(purged).toMatchObject({ ok: true, payload: { deleted: true, purged: true } });
+  expect(filesContaining(root, "purgemark-old")).toEqual([]);
 });
 
 test("the main session can only be deleted by purging it", async () => {

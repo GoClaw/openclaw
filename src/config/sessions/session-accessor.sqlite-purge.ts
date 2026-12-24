@@ -1,6 +1,7 @@
 // GoClaw port: erases what an ordinary session deletion keeps on disk.
 import fs from "node:fs";
 import path from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import {
   executeSqliteQuerySync,
   executeSqliteQueryTakeFirstSync,
@@ -16,6 +17,20 @@ import {
   runExclusiveSqliteSessionWrite,
   toDatabaseOptions,
 } from "./session-accessor.sqlite-scope.js";
+
+/** Databases of older bots may not have the archive table yet. */
+function hasTranscriptArchives(database: DatabaseSync): boolean {
+  return Boolean(
+    executeSqliteQueryTakeFirstSync(
+      database,
+      getSessionKysely(database)
+        .selectFrom("sqlite_schema")
+        .select("name")
+        .where("type", "=", "table")
+        .where("name", "=", "session_transcript_archives"),
+    ),
+  );
+}
 
 /**
  * Removes the pre-SQLite JSONL files of these sessions: the ones still beside the store
@@ -35,7 +50,10 @@ export function removeLegacySessionTranscriptFiles(params: {
   const sessionKeys = [...new Set(params.sessionKeys)];
   const known = [
     params.sessionId,
-    ...(["session_windows", "session_transcript_archives"] as const).flatMap((table) =>
+    ...(hasTranscriptArchives(database.db)
+      ? (["session_windows", "session_transcript_archives"] as const)
+      : (["session_windows"] as const)
+    ).flatMap((table) =>
       executeSqliteQuerySync(
         database.db,
         db.selectFrom(table).select("session_id").where("session_key", "in", sessionKeys),
@@ -81,16 +99,8 @@ export async function purgeSessionTranscriptArchives(params: {
   return await runExclusiveSqliteSessionWrite(scope, async () => {
     const database = openOpenClawAgentDatabase(databaseOptions);
     const db = getSessionKysely(database.db);
-    const hasArchives = executeSqliteQueryTakeFirstSync(
-      database.db,
-      db
-        .selectFrom("sqlite_schema")
-        .select("name")
-        .where("type", "=", "table")
-        .where("name", "=", "session_transcript_archives"),
-    );
     const archives =
-      hasArchives && sessionKeys.length > 0
+      hasTranscriptArchives(database.db) && sessionKeys.length > 0
         ? executeSqliteQuerySync(
             database.db,
             db
