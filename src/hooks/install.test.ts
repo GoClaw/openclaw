@@ -35,6 +35,7 @@ vi.resetModules();
 const { HOOK_INSTALL_ERROR_CODE, installHooksFromNpmSpec, installHooksFromPath } =
   await import("./install.js");
 const hookInstallRuntime = await import("./install.runtime.js");
+const { ArchiveSecurityError, extractArchive } = await import("../infra/archive.js");
 
 const fixtureRoot = path.join(process.cwd(), ".tmp", `openclaw-hook-install-${randomUUID()}`);
 const sharedArchiveDir = path.join(fixtureRoot, "_archives");
@@ -298,14 +299,28 @@ describe("installHooksFromPath archives", () => {
       name: "tar",
       fileName: "traversal.tar",
       contents: tarTraversalBuffer,
-      expectedDetail: "escapes destination",
+      // GoClaw fork: fs-safe 0.8 names the reason; 0.7 said "escapes destination".
+      expectedDetail: "archive-entry-path-invalid",
     },
   ])("rejects $name archives with traversal entries", async (tc) => {
     const { result } = await installArchiveFixture({
       fileName: tc.fileName,
       contents: tc.contents,
     });
-    expectInstallFailureContains(result, ["failed to extract archive", tc.expectedDetail]);
+    expectInstallFailureContains(result, [
+      "failed to extract archive: ArchiveSecurityError",
+      tc.expectedDetail,
+    ]);
+
+    // The wording may change again; what matters is that nothing lands outside the destination.
+    const { archivePath } = writeArchiveFixture(tc);
+    const parentDir = makeTempDir();
+    const destDir = path.join(parentDir, "extract");
+    fs.mkdirSync(destDir);
+    await expect(
+      extractArchive({ archivePath, destDir, timeoutMs: 10_000 }),
+    ).rejects.toBeInstanceOf(ArchiveSecurityError);
+    expect(fs.readdirSync(parentDir, { recursive: true })).toEqual(["extract"]);
   });
 
   it.each([
