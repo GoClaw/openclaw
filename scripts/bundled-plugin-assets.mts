@@ -6,6 +6,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 // Discovers and runs bundled plugin package asset hooks.
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+import {
+  collectRootPackageExcludedExtensionDirs,
+  DOCKER_SELECTED_PLUGIN_BUILD_IDS_ENV,
+  parseDockerSelectedPluginBuildIdFilter,
+} from "./lib/bundled-plugin-build-entries.mjs";
 import { runManagedCommand } from "./lib/managed-child-process.mts";
 import { assertRealOutputRoot } from "./lib/output-root-guard.mjs";
 import { resolveRepoRoot } from "./lib/repo-root.mjs";
@@ -17,6 +22,7 @@ const BUNDLED_PLUGIN_ASSET_HOOK_TIMEOUT_MS = 600_000;
 
 type AssetPhase = "build" | "copy";
 type AssetOptions = {
+  env?: NodeJS.ProcessEnv;
   phase?: AssetPhase;
   plugins?: string[];
   rootDir?: string;
@@ -83,6 +89,21 @@ function resolveAssetCommand(packageJson: Record<string, unknown>, phase: AssetP
 }
 
 /**
+ * GoClaw port: a Docker build installs no dependencies for plugins that the root package leaves
+ * out and nobody selected, so their hooks cannot run there (pnpm 12.1 still hoisted them).
+ */
+function collectDockerOmittedPluginDirs(repoRoot: string, env: NodeJS.ProcessEnv) {
+  if (env[DOCKER_SELECTED_PLUGIN_BUILD_IDS_ENV] === undefined) {
+    return new Set<string>();
+  }
+  const omitted = new Set<string>(collectRootPackageExcludedExtensionDirs({ cwd: repoRoot }));
+  for (const selected of parseDockerSelectedPluginBuildIdFilter(env) ?? []) {
+    omitted.delete(selected);
+  }
+  return omitted;
+}
+
+/**
  * Reads bundled plugin asset hook commands for a build or copy phase.
  */
 export async function readBundledPluginAssetHooks(options: AssetOptions = {}) {
@@ -93,6 +114,7 @@ export async function readBundledPluginAssetHooks(options: AssetOptions = {}) {
   }
 
   const pluginFilters = new Set((options.plugins ?? []).filter(Boolean));
+  const dockerOmittedDirs = collectDockerOmittedPluginDirs(repoRoot, options.env ?? process.env);
   const extensionsDir = path.join(repoRoot, "extensions");
   let entries;
   try {
@@ -103,7 +125,7 @@ export async function readBundledPluginAssetHooks(options: AssetOptions = {}) {
 
   const hooks = [];
   for (const entry of entries) {
-    if (!entry.isDirectory()) {
+    if (!entry.isDirectory() || dockerOmittedDirs.has(entry.name)) {
       continue;
     }
     const pluginDir = path.join(extensionsDir, entry.name);

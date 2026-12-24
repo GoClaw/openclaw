@@ -89,6 +89,20 @@ describe("bundled plugin assets", () => {
     ]);
   });
 
+  it("skips hooks of plugins that a Docker build leaves out", async () => {
+    const ids = async (env: NodeJS.ProcessEnv) =>
+      (await readBundledPluginAssetHooks({ env, phase: "build", rootDir: process.cwd() })).map(
+        (hook) => hook.pluginId,
+      );
+
+    expect(await ids({})).toEqual(expect.arrayContaining(["canvas", "diffs", "discord"]));
+    expect(await ids({ OPENCLAW_INTERNAL_DOCKER_BUILD_PLUGIN_IDS: "" })).toEqual(["canvas"]);
+    expect(await ids({ OPENCLAW_INTERNAL_DOCKER_BUILD_PLUGIN_IDS: "diffs\nmatrix" })).toEqual([
+      "canvas",
+      "diffs",
+    ]);
+  });
+
   it("keeps build-generated static assets out of the source watcher", async () => {
     const rootDir = process.cwd();
     const hooks = await readBundledPluginAssetHooks({ phase: "build", rootDir });
