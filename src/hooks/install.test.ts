@@ -5,6 +5,7 @@ import path from "node:path";
 import JSZip from "jszip";
 import * as tar from "tar";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectExtractionStaysInside } from "../test-utils/archive-extraction-assertions.js";
 import { expectSingleNpmPackIgnoreScriptsCall } from "../test-utils/exec-assertions.js";
 import {
   expectInstallUsesIgnoreScripts,
@@ -35,7 +36,6 @@ vi.resetModules();
 const { HOOK_INSTALL_ERROR_CODE, installHooksFromNpmSpec, installHooksFromPath } =
   await import("./install.js");
 const hookInstallRuntime = await import("./install.runtime.js");
-const { ArchiveSecurityError, extractArchive } = await import("../infra/archive.js");
 
 const fixtureRoot = path.join(process.cwd(), ".tmp", `openclaw-hook-install-${randomUUID()}`);
 const sharedArchiveDir = path.join(fixtureRoot, "_archives");
@@ -314,13 +314,7 @@ describe("installHooksFromPath archives", () => {
 
     // The wording may change again; what matters is that nothing lands outside the destination.
     const { archivePath } = writeArchiveFixture(tc);
-    const parentDir = makeTempDir();
-    const destDir = path.join(parentDir, "extract");
-    fs.mkdirSync(destDir);
-    await expect(
-      extractArchive({ archivePath, destDir, timeoutMs: 10_000 }),
-    ).rejects.toBeInstanceOf(ArchiveSecurityError);
-    expect(fs.readdirSync(parentDir, { recursive: true })).toEqual(["extract"]);
+    await expectExtractionStaysInside(archivePath, makeTempDir());
   });
 
   it.each([

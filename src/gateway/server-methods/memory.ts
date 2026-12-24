@@ -21,7 +21,9 @@ async function listWorkspaceFiles(
   const addFile = async (absPath: string) => {
     try {
       const stat = await fs.stat(absPath);
-      if (!stat.isFile()) return;
+      if (!stat.isFile()) {
+        return;
+      }
       const relPath = path.relative(workspaceDir, absPath).replace(/\\/g, "/");
       entries.push({ path: relPath, size: stat.size, mtimeMs: stat.mtimeMs });
     } catch {}
