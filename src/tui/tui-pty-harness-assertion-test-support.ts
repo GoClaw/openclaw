@@ -561,6 +561,8 @@ async function exerciseGatewayOutputSafety(
       OPENCLAW_TUI_PTY_ROWS: "18",
       OPENCLAW_TUI_PTY_GATEWAY_STATUS: systemAttacks.join(""),
       OPENCLAW_TUI_PTY_DISCONNECT_REASON: idlePayload.text,
+      // GoClaw port: the default 50 ms can drop the disconnect frame on loaded hosts.
+      OPENCLAW_TUI_PTY_RECONNECT_DELAY_MS: "500",
     },
   });
 

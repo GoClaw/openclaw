@@ -25,7 +25,10 @@ describe("zod default locale", () => {
       // locale registration can be dropped by bundling.
       z.config({ localeError: undefined });
       const degraded = z.object({ expected: z.string() }).strict().safeParse({ unexpected: true });
-      expect(firstIssueMessage(degraded)).toBe("Invalid input");
+      // zod >=4.6 falls back to English on its own; older releases degraded to "Invalid input".
+      expect(firstIssueMessage(degraded)).toBe(
+        "Invalid input: expected string, received undefined",
+      );
 
       const { OpenClawSchema } = await import("./zod-schema.js");
       const restored = OpenClawSchema.safeParse({

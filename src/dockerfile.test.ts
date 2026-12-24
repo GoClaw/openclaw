@@ -129,7 +129,12 @@ describe("Dockerfile", () => {
     expect(dockerfile).toContain(
       "ca-certificates curl git hostname libgomp1 lsof openssh-client openssl procps python3 tini",
     );
-    expect(dockerfile).toContain('ENTRYPOINT ["tini", "-s", "--"]');
+    // GoClaw fork: tini stays first and chains our Xvfb-aware entrypoint, which must hand over with exec.
+    expect(dockerfile.match(/^ENTRYPOINT .*$/gm)).toEqual([
+      'ENTRYPOINT ["tini", "-s", "--", "/app/scripts/container-entrypoint.sh"]',
+    ]);
+    const entrypoint = await readFile(join(repoRoot, "scripts/container-entrypoint.sh"), "utf8");
+    expect(entrypoint.trimEnd().endsWith('exec "$@"')).toBe(true);
   });
 
   it.runIf(process.platform !== "win32").each([
