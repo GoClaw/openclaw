@@ -15,7 +15,10 @@ import {
   type SessionEntry,
 } from "../../config/sessions.js";
 import { rollbackPluginOwnedSessionEntryLifecycle } from "../../config/sessions/session-accessor.js";
-import { purgeSessionTranscriptArchives } from "../../config/sessions/session-accessor.sqlite-purge.js";
+import {
+  purgeSessionTranscriptArchives,
+  removeLegacySessionTranscriptFiles,
+} from "../../config/sessions/session-accessor.sqlite-purge.js";
 import { resolvePersistedSessionStoreOwnerForKey } from "../../config/sessions/session-store-owner.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import {
@@ -286,6 +289,12 @@ export const sessionDeleteHandlers: GatewayRequestHandlers = {
               storePath,
               target: { canonicalKey: target.canonicalKey, storeKeys: target.storeKeys },
             };
+            if (purge) {
+              removeLegacySessionTranscriptFiles({
+                sessionIds: [postCleanupEntry?.sessionId],
+                storePath,
+              });
+            }
             // Catalog and other plugin-owned sessions keep model selection locked,
             // so deletion must use the exact-row owner-validated lifecycle seam.
             const result =

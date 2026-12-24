@@ -18,6 +18,37 @@ import {
 } from "./session-accessor.sqlite-scope.js";
 
 /**
+ * Removes the pre-SQLite JSONL files of these sessions: the ones still beside the store
+ * and the originals that the import kept in session-sqlite-import-archive. Runs before
+ * the entry is deleted, because afterwards nothing links those files to the session.
+ */
+export function removeLegacySessionTranscriptFiles(params: {
+  sessionIds: readonly (string | undefined)[];
+  storePath: string;
+}): void {
+  // Short or odd ids could match the files of another session.
+  const ids = params.sessionIds.filter((id): id is string => /^[\w-]{8,}$/.test(id ?? ""));
+  if (ids.length === 0) {
+    return;
+  }
+  const owned = new RegExp(`(?:^|\\.)(?:${ids.join("|")})(?:\\.|-topic-)`);
+  const sessionsDir = path.dirname(path.resolve(params.storePath));
+  for (const directory of [
+    sessionsDir,
+    path.join(path.dirname(sessionsDir), "session-sqlite-import-archive"),
+  ]) {
+    if (!fs.existsSync(directory)) {
+      continue;
+    }
+    for (const file of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (file.isFile() && owned.test(file.name)) {
+        fs.rmSync(path.join(directory, file.name), { force: true });
+      }
+    }
+  }
+}
+
+/**
  * Removes every archived transcript (file and canonical row) owned by these session
  * keys, then the deleted text left in the full-text index and in the WAL. Works for
  * sessions that no longer exist, so earlier deletions can be completed and a failed

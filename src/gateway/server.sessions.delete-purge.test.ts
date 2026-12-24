@@ -4,6 +4,7 @@ import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import { afterEach, expect, test } from "vitest";
 import { loadSessionEntry } from "../config/sessions/session-accessor.js";
+import { replaceTranscriptEvents } from "../config/sessions/session-accessor.sqlite-transcript-write.js";
 import { closeOpenClawAgentDatabasesForTest } from "../state/openclaw-agent-db.js";
 import { closeOpenClawStateDatabaseForTest } from "../state/openclaw-state-db.js";
 import { writeSessionStore } from "./test-helpers.js";
@@ -11,7 +12,6 @@ import {
   directSessionReq,
   sessionStoreEntry,
   setupGatewaySessionsHandlerTestHarness,
-  writeSingleLineSession,
 } from "./test/server-sessions.test-helpers.js";
 
 const { createSessionStoreDir } = setupGatewaySessionsHandlerTestHarness();
@@ -33,9 +33,11 @@ function filesContaining(root: string, text: string): string[] {
 }
 
 async function seed(sessionKey: string, sessionId: string, text: string) {
-  const { dir, storePath } = await createSessionStoreDir();
-  await writeSingleLineSession(dir, sessionId, text);
+  const { storePath } = await createSessionStoreDir();
   await writeSessionStore({ entries: { [sessionKey]: sessionStoreEntry(sessionId) } });
+  await replaceTranscriptEvents({ sessionKey, sessionId, storePath }, [
+    { type: "session", id: sessionId, content: text },
+  ]);
   return { root: path.dirname(storePath), storePath };
 }
 
@@ -79,4 +81,28 @@ test("the main session can only be deleted by purging it", async () => {
   const purged = await directSessionReq("sessions.delete", { key: "agent:main:main", purge: true });
   expect(purged).toMatchObject({ ok: true, payload: { purged: true } });
   expect(filesContaining(root, "purgemark-main")).toEqual([]);
+});
+
+test("purge erases the pre-SQLite files of that session and no other", async () => {
+  const sessionKey = "agent:main:webchat-legacy";
+  const { root, storePath } = await seed(sessionKey, "sess-legacy", "purgemark-db");
+  const sessionsDir = path.dirname(storePath);
+  const importDir = path.join(path.dirname(sessionsDir), "session-sqlite-import-archive");
+  fs.mkdirSync(importDir, { recursive: true });
+  const own = [
+    path.join(sessionsDir, "sess-legacy.jsonl"),
+    path.join(importDir, "agent_main_webchat-legacy.sess-legacy.jsonl.imported-1"),
+  ];
+  const other = path.join(importDir, "agent_main_other.sess-legacy-2.jsonl.imported-1");
+  for (const file of [...own, other]) {
+    fs.writeFileSync(file, "purgemark-legacy");
+  }
+
+  const purged = await directSessionReq("sessions.delete", { key: sessionKey, purge: true });
+
+  expect(purged).toMatchObject({ ok: true, payload: { deleted: true, purged: true } });
+  expect(own.filter((file) => fs.existsSync(file))).toEqual([]);
+  expect(fs.existsSync(other)).toBe(true);
+  expect(filesContaining(root, "purgemark-db")).toEqual([]);
+  fs.rmSync(importDir, { recursive: true });
 });
