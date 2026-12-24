@@ -15,6 +15,7 @@ import {
   type SessionEntry,
 } from "../../config/sessions.js";
 import { rollbackPluginOwnedSessionEntryLifecycle } from "../../config/sessions/session-accessor.js";
+import { purgeSessionTranscriptArchives } from "../../config/sessions/session-accessor.sqlite-purge.js";
 import { resolvePersistedSessionStoreOwnerForKey } from "../../config/sessions/session-store-owner.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import {
@@ -87,7 +88,11 @@ export const sessionDeleteHandlers: GatewayRequestHandlers = {
       normalizeAgentId(explicitlySelectedGlobalAgentId) !== protectedGlobalAgentId;
     const isMainSession =
       target.canonicalKey !== "global" && isAgentMainSessionKey(cfg, target.canonicalKey);
-    if ((target.canonicalKey === "global" || isMainSession) && !isSelectedNonDefaultGlobal) {
+    const purge = p.purge === true;
+    if (
+      (target.canonicalKey === "global" || (isMainSession && !purge)) &&
+      !isSelectedNonDefaultGlobal
+    ) {
       respond(
         false,
         undefined,
@@ -270,10 +275,10 @@ export const sessionDeleteHandlers: GatewayRequestHandlers = {
               postCleanupEntry?.incognito === true || isIncognitoSessionKey(target.canonicalKey);
             const deletionParams = {
               agentId: target.agentId,
-              archiveTranscript: incognito ? false : deleteTranscript,
+              archiveTranscript: incognito || purge ? false : deleteTranscript,
               commitGuard,
               deleteDeliveryArtifacts: true,
-              deleteTranscriptWithoutArchive: incognito,
+              deleteTranscriptWithoutArchive: incognito || purge,
               expectedEntry: postCleanupEntry,
               expectedLifecycleRevision,
               expectedSessionId: initialDeleteEntry?.sessionId ?? null,
@@ -347,6 +352,26 @@ export const sessionDeleteHandlers: GatewayRequestHandlers = {
     if (!deletion) {
       return;
     }
+    if (purge) {
+      try {
+        await purgeSessionTranscriptArchives({
+          agentId: target.agentId,
+          sessionKeys: [key, target.canonicalKey, ...target.storeKeys],
+          storePath,
+        });
+      } catch (error) {
+        respond(
+          false,
+          undefined,
+          errorShape(
+            ErrorCodes.UNAVAILABLE,
+            `Session ${key} was not completely erased: ${formatErrorMessage(error)}`,
+            { retryable: true },
+          ),
+        );
+        return;
+      }
+    }
     const deleted = deletion.deleted;
     const archivedTranscripts = deletion.archivedTranscripts;
     const archived = archivedTranscripts.map((entryLocal) => entryLocal.archivedPath);
@@ -357,6 +382,7 @@ export const sessionDeleteHandlers: GatewayRequestHandlers = {
       deleted,
       archived,
       ...(worktreePreserved ? { worktreePreserved } : {}),
+      ...(purge ? { purged: true } : {}),
     };
     respond(true, response, undefined);
     if (deleted) {

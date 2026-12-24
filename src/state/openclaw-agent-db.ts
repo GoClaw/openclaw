@@ -360,6 +360,8 @@ export function openOpenClawAgentDatabase(
           synchronous: "NORMAL",
         });
         openedWalMaintenance = maintenance;
+        // GoClaw port: deleted conversation text must not survive in free pages.
+        db.exec("PRAGMA secure_delete = ON;"); // sqlite-allow-raw -- Connection pragma.
         if (!isValidatedReopen) {
           ensureOpenClawAgentSchema(db, agentId, pathname);
         }
