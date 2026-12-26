@@ -254,7 +254,7 @@ RUN --mount=type=cache,id=openclaw-bookworm-apt-cache,target=/var/cache/apt,shar
 # bundled CLI dependency tree with a newer release. The published package
 # omits its dev tools, so hide their metadata during the script-free refresh.
 # GoClaw port: npm and its dependencies are fixed by version and date, so a rebuild gives the same tree. Move both together.
-RUN npm_before=2026-12-26T00:00:00Z && \
+RUN npm_before=2026-12-24T00:00:00Z && \
     npm install --global npm@12.2.3 --before="$npm_before" && \
     npm_dir="$(npm root --global)/npm" && \
     cp "$npm_dir/package.json" /tmp/npm-package.json && \
