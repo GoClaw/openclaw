@@ -92,9 +92,9 @@ describe("package manager build policy", () => {
     const packages = collectPnpmLockPackages();
 
     expect(overrides["lru-cache"]).toBeUndefined();
-    expect(overrides["lru-memoizer@2.3.0"]).toMatchObject({
-      "lru-cache": { ".": "6.0.0", yallist: "4.0.0" },
-    });
+    // GoClaw port: tar 8 dropped yallist 5, so yallist has one version left and needs no nested pin.
+    expect(packages.has("yallist@5.0.0")).toBe(false);
+    expect(overrides["lru-memoizer@2.3.0"]).toMatchObject({ "lru-cache": "6.0.0" });
     if (packages.has("lru-memoizer@3.0.0")) {
       const lruCacheVersion = (overrides["lru-memoizer@3.0.0"] as Record<string, string>)[
         "lru-cache"
