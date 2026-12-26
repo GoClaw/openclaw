@@ -251,13 +251,15 @@ RUN --mount=type=cache,id=openclaw-bookworm-apt-cache,target=/var/cache/apt,shar
     update-ca-certificates
 
 # Keep npm as an operator-facing capability while replacing the base image's
-# bundled CLI dependency tree with the current release. The published package
+# bundled CLI dependency tree with a newer release. The published package
 # omits its dev tools, so hide their metadata during the script-free refresh.
-RUN npm install --global npm@latest && \
+# GoClaw port: npm and its dependencies are fixed by version and date, so a rebuild gives the same tree. Move both together.
+RUN npm_before=2026-12-26T00:00:00Z && \
+    npm install --global npm@12.2.3 --before="$npm_before" && \
     npm_dir="$(npm root --global)/npm" && \
     cp "$npm_dir/package.json" /tmp/npm-package.json && \
     node -e 'const fs = require("node:fs"); const file = process.argv[1]; const packageJson = JSON.parse(fs.readFileSync(file, "utf8")); delete packageJson.devDependencies; fs.writeFileSync(file, `${JSON.stringify(packageJson, null, 2)}\n`);' "$npm_dir/package.json" && \
-    npm update --prefix "$npm_dir" --omit=dev --ignore-scripts --no-audit --no-fund && \
+    npm update --prefix "$npm_dir" --omit=dev --ignore-scripts --no-audit --no-fund --before="$npm_before" && \
     mv /tmp/npm-package.json "$npm_dir/package.json" && \
     npm cache clean --force
 
