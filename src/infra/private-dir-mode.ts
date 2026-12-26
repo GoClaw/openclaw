@@ -1,5 +1,6 @@
 // GoClaw port: shared directory-permission tightening for OpenClaw-owned private roots
-// (tightenPrivateDirChain from upstream openclaw/openclaw src/infra/private-dir-mode.ts).
+// (tightenPrivateDirChain and tightenPrivateDirRootSync from upstream openclaw/openclaw
+// src/infra/private-dir-mode.ts).
 // fs-safe 0.8 no longer repairs existing directory modes; these helpers keep
 // OpenClaw's documented behavior of tightening its own directories before
 // writing secrets. Every component is opened no-follow and chmodded through
@@ -12,7 +13,7 @@
 // That actor already holds write access to the containing directory tree, so
 // no privilege boundary is crossed; the final secret write is still validated
 // by fs-safe against the real path.
-import { constants as fsConstants } from "node:fs";
+import fsSync, { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -55,6 +56,31 @@ export async function tightenPrivateDirChain(
       }
     } finally {
       await handle.close().catch(() => undefined);
+    }
+  }
+}
+
+/** Tighten one existing private store root; missing or symlinked roots are left to fs-safe. */
+export function tightenPrivateDirRootSync(rootDir: string, mode: number): void {
+  if (process.platform === "win32") {
+    return;
+  }
+  let fd: number | undefined;
+  try {
+    fd = fsSync.openSync(rootDir, OPEN_DIR_FLAGS);
+    const stat = fsSync.fstatSync(fd);
+    if ((stat.mode & 0o777) !== mode) {
+      fsSync.fchmodSync(fd, mode);
+    }
+  } catch {
+    // Best effort: fs-safe still fails closed if the mode stays wrong.
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fsSync.closeSync(fd);
+      } catch {
+        // Nothing else to release.
+      }
     }
   }
 }
