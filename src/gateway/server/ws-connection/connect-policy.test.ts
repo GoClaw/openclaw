@@ -250,4 +250,15 @@ describe("ws connect policy", () => {
       true,
     );
   });
+
+  // GoClaw port: server-to-server clients keep the scopes they ask for, but only with the shared secret.
+  test("keeps scopes for the shared token or password, not for a trusted proxy", () => {
+    expectClearsUnboundScopes({ authMethod: "token", sharedAuthOk: true }, false);
+    expectClearsUnboundScopes({ authMethod: "password", sharedAuthOk: true }, false);
+    expectClearsUnboundScopes({ authMethod: "trusted-proxy", sharedAuthOk: true }, true);
+    expectClearsUnboundScopes(
+      { decision: { kind: "reject-unauthorized" }, authMethod: "token", sharedAuthOk: true },
+      true,
+    );
+  });
 });
