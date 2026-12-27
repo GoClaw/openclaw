@@ -133,12 +133,13 @@ export async function purgeSessionTranscriptArchives(params: {
         );
       }
       // FTS5 keeps deleted terms in old segments until they are merged.
+      // sqlite-allow-raw -- FTS5 command.
       transactionDb.db.exec(
-        "INSERT INTO session_transcript_fts(session_transcript_fts) VALUES('optimize');", // sqlite-allow-raw -- FTS5 command.
+        "INSERT INTO session_transcript_fts(session_transcript_fts) VALUES('optimize');",
       );
     }, databaseOptions);
     // secure_delete zeroes the freed pages; the WAL still holds their previous content.
-    const checkpoint = database.db.prepare("PRAGMA wal_checkpoint(TRUNCATE);").get() as
+    const checkpoint = database.db.prepare("PRAGMA wal_checkpoint(TRUNCATE);").get() as // sqlite-allow-raw -- Checkpoint pragma.
       | { busy?: unknown }
       | undefined;
     if (Number(checkpoint?.busy ?? 0) !== 0) {

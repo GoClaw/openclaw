@@ -30,6 +30,9 @@ type MemorySearchAuthorization = Parameters<
 type WorkspaceMemoryPathClassification = Parameters<
   NonNullable<MemoryPluginRuntime["classifyWorkspaceMemoryPaths"]>
 >[0];
+type WorkspaceMemoryFileForget = Parameters<
+  NonNullable<MemoryPluginRuntime["forgetWorkspaceMemoryFile"]>
+>[0];
 type MemoryRuntimeOwner = { runtime: MemoryRuntime; registry?: PluginRegistry };
 let standaloneMemoryRegistrySlot:
   | { key: string; registry: PluginRegistry; retiredRuntimes: Map<MemoryRuntime, PluginRegistry> }
@@ -235,6 +238,24 @@ export async function classifyActiveMemoryWorkspacePaths(
     async (runtime) => await runtime.classifyWorkspaceMemoryPaths!(params),
   );
   return { status: "classified", classifications };
+}
+
+/**
+ * GoClaw port: erases what the selected memory plugin derived from a workspace memory file.
+ * Returns false when no plugin can do it; throws when a copy could not be removed.
+ */
+export async function forgetActiveWorkspaceMemoryFile(
+  params: WorkspaceMemoryFileForget,
+): Promise<boolean> {
+  const owner = ensureMemoryRuntime(params);
+  if (!owner?.runtime.forgetWorkspaceMemoryFile) {
+    return false;
+  }
+  await withMemoryRuntimeOwner(
+    owner,
+    async (runtime) => await runtime.forgetWorkspaceMemoryFile!(params),
+  );
+  return true;
 }
 
 /** Resolves current memory backend config without constructing a manager. */

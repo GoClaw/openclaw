@@ -254,6 +254,14 @@ export type MemoryPluginRuntime = {
     workspaceDir: string;
     relativePaths: string[];
   }): Promise<Array<{ relativePath: string; originClass: MemoryOriginClass }>>;
+  /** GoClaw port: erase the derived copies of a rewritten or cleared workspace memory file. */
+  forgetWorkspaceMemoryFile?(params: {
+    cfg: OpenClawConfig;
+    agentId: string;
+    workspaceDir: string;
+    relativePath: string;
+    cleared: boolean;
+  }): Promise<void>;
   closeMemorySearchManager?(params: { cfg: OpenClawConfig; agentId: string }): Promise<void>;
   closeAllMemorySearchManagers?(): Promise<void>;
 };

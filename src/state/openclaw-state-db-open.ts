@@ -79,6 +79,8 @@ export function openUnpublishedStateDatabase(params: {
           foreignKeys: true,
           synchronous: "NORMAL",
         });
+        // GoClaw port: deleted memory snippets must not survive in free pages.
+        db.exec("PRAGMA secure_delete = ON;"); // sqlite-allow-raw -- Connection pragma.
         params.ensureSchema(db);
         return maintenance;
       } catch (error) {

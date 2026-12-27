@@ -212,6 +212,16 @@ function createLazyMemoryRuntime(host: MemoryCoreRuntimeHost): MemoryPluginRunti
       }
       return await classifyWorkspaceMemoryPaths(params);
     },
+    async forgetWorkspaceMemoryFile(params) {
+      const [{ forgetWorkspaceMemoryFile }, dreamingState] = await Promise.all([
+        import("./src/memory-file-forget.js"),
+        import("./src/dreaming-state.js"),
+      ]);
+      if (host.openKeyedStore) {
+        dreamingState.configureMemoryCoreDreamingState(host.openKeyedStore);
+      }
+      await forgetWorkspaceMemoryFile(params);
+    },
     resolveMemoryBackendConfig(params) {
       return resolveMemoryBackendConfig(params);
     },

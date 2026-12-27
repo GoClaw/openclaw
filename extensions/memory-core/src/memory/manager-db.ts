@@ -411,6 +411,8 @@ export function openMemoryDatabaseAtPath(
       busyTimeoutMs: 5000,
       databasePath: dbPath,
     });
+    // GoClaw port: replaced or cleared memory text must not survive in free pages.
+    db.exec("PRAGMA secure_delete = ON;"); // sqlite-allow-raw -- Connection pragma.
     if (agentId) {
       ensureOpenClawAgentDatabaseSchema(db, { agentId, path: dbPath, register: true });
     }
