@@ -266,16 +266,18 @@ export const memoryHandlers: GatewayRequestHandlers = {
       }
 
       const result = await writeWorkspaceFile(workspaceDir, filePath, content);
+      const cleared = content.trim() === "";
       try {
-        await forgetPreviousContent({
-          cfg,
-          agentId,
-          workspaceDir,
-          relPath: filePath,
-          cleared: content.trim() === "",
-        });
+        await forgetPreviousContent({ cfg, agentId, workspaceDir, relPath: filePath, cleared });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        if (!cleared) {
+          // The new text is saved and the next index sync replaces the old one in search, so an
+          // error here would read as a lost edit. The flag tells callers the cleanup is pending.
+          context.logGateway.warn(`memory.write: previous text not removed yet: ${msg}`);
+          respond(true, { ...result, previousTextRemains: true });
+          return;
+        }
         respond(
           false,
           undefined,

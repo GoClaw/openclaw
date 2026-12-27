@@ -11,6 +11,7 @@ import {
 import type { GatewayRequestContext, RespondFn } from "./types.js";
 
 const forgetActiveWorkspaceMemoryFile = vi.hoisted(() => vi.fn());
+const warn = vi.fn();
 
 vi.mock("../../plugins/memory-runtime.js", () => ({
   forgetActiveWorkspaceMemoryFile,
@@ -31,6 +32,7 @@ describe("memory.write", () => {
       agents: { defaults: { workspace: workspaceDir }, list: [{ id: "main", default: true }] },
     };
     forgetActiveWorkspaceMemoryFile.mockReset().mockResolvedValue(true);
+    warn.mockReset();
   });
 
   afterEach(async () => {
@@ -46,7 +48,10 @@ describe("memory.write", () => {
       req: { id: "memory-write-test" } as never,
       params: { path: file, content } as never,
       respond: respond as unknown as RespondFn,
-      context: { getRuntimeConfig: () => cfg } as unknown as GatewayRequestContext,
+      context: {
+        getRuntimeConfig: () => cfg,
+        logGateway: { warn },
+      } as unknown as GatewayRequestContext,
       client: null,
       isWebchatConnect: () => false,
     });
@@ -75,6 +80,15 @@ describe("memory.write", () => {
     const [ok, , error] = await write("memory/2026-12-24.md", "");
     expect(ok).toBe(false);
     expect(error?.message).toContain("index is busy");
+  });
+
+  it("keeps a saved edit as saved when the previous text could not be removed yet", async () => {
+    forgetActiveWorkspaceMemoryFile.mockRejectedValue(new Error("index is busy"));
+    const [ok, payload] = await write("MEMORY.md", "- nueva nota\n");
+    expect(ok).toBe(true);
+    expect(payload).toEqual({ ok: true, path: "MEMORY.md", previousTextRemains: true });
+    expect(await fs.readFile(path.join(workspaceDir, "MEMORY.md"), "utf8")).toBe("- nueva nota\n");
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it.each([
